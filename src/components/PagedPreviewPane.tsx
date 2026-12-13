@@ -675,6 +675,7 @@ export function PagedPreviewPane({
   };
   const dragDepthRef = useRef<number>(0);
   const activeDropTargetRef = useRef<HTMLElement | null>(null);
+  const programmaticPageNavigationRef = useRef<boolean>(false);
   const renderIdRef = useRef(0);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasMountedRef = useRef<boolean>(false);
@@ -905,6 +906,7 @@ export function PagedPreviewPane({
             Math.max(1, restoredPage),
             Math.max(1, pageCount)
           );
+          programmaticPageNavigationRef.current = false;
           setCurrentPage(clampedPage);
           setPageInput(String(clampedPage));
           return { ok: true };
@@ -1175,6 +1177,13 @@ export function PagedPreviewPane({
     const clamped = Math.min(Math.max(1, targetPage), pages.length);
     const targetEl = pages[clamped - 1];
     if (targetEl) {
+      const scrollContainer = scrollContainerRef.current;
+      if (scrollContainer) {
+        const containerTop = scrollContainer.getBoundingClientRect().top;
+        const targetTop = targetEl.getBoundingClientRect().top;
+        programmaticPageNavigationRef.current =
+          Math.abs(targetTop - containerTop) > 1;
+      }
       targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
       setCurrentPage(clamped);
       setPageInput(String(clamped));
@@ -1182,6 +1191,8 @@ export function PagedPreviewPane({
   }, []);
 
   const handleScroll = useCallback(() => {
+    if (programmaticPageNavigationRef.current) return;
+
     const container = scrollContainerRef.current;
     const host = previewHostRef.current;
     if (!container || !host) return;
@@ -1193,6 +1204,21 @@ export function PagedPreviewPane({
     setCurrentPage(detected);
     setPageInput(String(detected));
   }, []);
+
+  const handleScrollEnd = useCallback(
+    (event: React.UIEvent<HTMLDivElement>) => {
+      if (
+        event.target !== event.currentTarget ||
+        !programmaticPageNavigationRef.current
+      ) {
+        return;
+      }
+
+      programmaticPageNavigationRef.current = false;
+      handleScroll();
+    },
+    [handleScroll]
+  );
 
   const handleFitWidth = useCallback(() => {
     const container = scrollContainerRef.current;
@@ -1506,6 +1532,7 @@ export function PagedPreviewPane({
       <div
         ref={scrollContainerRef}
         onScroll={handleScroll}
+        onScrollEnd={handleScrollEnd}
         onDragEnter={handlePreviewDragEnter}
         onDragOver={handlePreviewDragOver}
         onDragLeave={handlePreviewDragLeave}
